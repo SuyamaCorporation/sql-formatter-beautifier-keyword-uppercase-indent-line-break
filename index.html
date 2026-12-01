@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL フォーマッター・ビューティファイア</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .token-keyword  { color: #2563eb; font-weight: 700; }
+    .token-string   { color: #16a34a; }
+    .token-number   { color: #d97706; }
+    .token-comment  { color: #6b7280; font-style: italic; }
+    .token-operator { color: #7c3aed; }
+    .token-paren    { color: #be185d; }
+    pre { tab-size: 2; }
+    code { font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 font-sans text-white">
+
+<!-- Header -->
+<header class="bg-slate-900/80 backdrop-blur sticky top-0 z-20 border-b border-slate-700">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-3">
+    <div class="flex items-center gap-3">
+      <span class="text-xl font-bold text-cyan-400">⚡ SQL Formatter</span>
+      <span class="text-xs text-slate-400 hidden sm:inline">SELECT / FROM / WHERE / JOIN / ORDER BY 整形</span>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+        <input id="uppercaseToggle" type="checkbox" checked class="w-4 h-4 accent-cyan-400" aria-label="キーワードを大文字化する" />
+        大文字化
+      </label>
+      <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+        <input id="indentToggle" type="checkbox" checked class="w-4 h-4 accent-cyan-400" aria-label="インデントを有効にする" />
+        インデント
+      </label>
+      <select id="indentSize" aria-label="インデントサイズ選択" class="bg-slate-700 border border-slate-600 text-white text-sm rounded px-2 py-1 focus:ring-2 focus:ring-cyan-400">
+        <option value="2">2sp</option>
+        <option value="4" selected>4sp</option>
+        <option value="tab">Tab</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<!-- Main layout -->
+<main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+  <!-- Input panel -->
+  <section aria-label="SQL入力パネル" class="flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider">入力 SQL</h2>
+      <div class="flex gap-2">
+        <button id="clearBtn" aria-label="入力をクリアする" class="text-xs text-slate-400 hover:text-white border border-slate-600 px-3 py-1 rounded transition">クリア</button>
+        <button id="sampleBtn" aria-label="サンプルSQLを読み込む" class="text-xs text-slate-400 hover:text-white border border-slate-600 px-3 py-1 rounded transition">サンプル</button>
+      </div>
+    </div>
+    <textarea
+      id="sqlInput"
+      aria-label="SQL入力エリア"
+      spellcheck="false"
+      placeholder="ここにSQLを貼り付けてください..."
+      class="flex-1 min-h-80 w-full bg-slate-800 border border-slate-600 rounded-xl p-4 text-sm font-mono text-slate-100 resize-y focus:outline-none focus:ring-2 focus:ring-cyan-400 placeholder-slate-500"
+    ></textarea>
+    <button
+      id="formatBtn"
+      aria-label="SQLをフォーマットする"
+      class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 rounded-xl transition text-sm flex items-center justify-center gap-2"
+    >
+      ⚡ フォーマット
+    </button>
+  </section>
+
+  <!-- Output panel -->
+  <section aria-label="フォーマット結果パネル" class="flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider">フォーマット結果</h2>
+      <div class="flex gap-2 items-center">
+        <span id="lineCount" class="text-xs text-slate-500"></span>
+        <button id="copyBtn" aria-label="フォーマット結果をコピーする" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 px-3 py-1 rounded transition">📋 コピー</button>
+      </div>
+    </div>
+    <div class="relative flex-1 min-h-80">
+      <pre
+        id="outputPre"
+        aria-label="フォーマット済みSQL表示エリア"
+        class="h-full min-h-80 w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-sm overflow-auto"
+      ><code id="outputCode" class="whitespace-pre"></code></pre>
+      <div id="placeholder" class="absolute inset-0 flex items-center justify-center text-slate-500 text-sm pointer-events-none">
+        フォーマット結果がここに表示されます
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Diff/Stats bar -->
+<div class="max-w-7xl mx-auto px-4 pb-6">
+  <div id="statsBar" class="hidden bg-slate-800 border border-slate-700 rounded-xl px-5 py-3 flex flex-wrap gap-6 text-sm text-slate-400">
+    <span>入力: <span id="statIn" class="text-white font-mono">0</span> 文字</span>
+    <span>出力: <span id="statOut" class="text-white font-mono">0</span> 文字</span>
+    <span>行数: <span id="statLines" class="text-white font-mono">0</span></span>
+    <span>キーワード: <span id="statKw" class="text-white font-mono">0</span> 個</span>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-6 right-6 bg-cyan-700 text-white text-sm px-4 py-2.5 rounded-xl shadow-lg z-50"></div>
+
+<script>
+  'use strict';
+
+  // ── SQL keywords for uppercase & highlighting ──
+  const MAIN_KEYWORDS = [
+    'SELECT','FROM','WHERE','JOIN','LEFT JOIN','RIGHT JOIN','INNER JOIN','OUTER JOIN',
+    'FULL JOIN','CROSS JOIN','ON','ORDER BY','GROUP BY','HAVING','LIMIT','OFFSET',
+    'UNION','UNION ALL','INTERSECT','EXCEPT','INSERT INTO','VALUES','UPDATE','SET',
+    'DELETE FROM','CREATE TABLE','ALTER TABLE','DROP TABLE','CREATE INDEX',
+    'WITH','AS','DISTINCT','TOP','INTO','CASE','WHEN','THEN','ELSE','END',
+    'EXISTS','NOT EXISTS','IN','NOT IN','BETWEEN','LIKE','IS NULL','IS NOT NULL',
+    'AND','OR','NOT','ASC','DESC','PRIMARY KEY','FOREIGN KEY','REFERENCES',
+    'DEFAULT','CONSTRAINT','INDEX','EXPLAIN','RETURNING',
+  ];
+
+  // Sort by length desc so longer ones match first
+  const KW_SORTED = [...MAIN_KEYWORDS].sort((a, b) => b.length - a.length);
+
+  // ── Formatter ──
+  function getIndent() {
+    const size = document.getElementById('indentSize').value;
+    if (size === 'tab') return '\t';
+    return ' '.repeat(Number(size));
+  }
+
+  function formatSQL(raw) {
+    const doUpper   = document.getElementById('uppercaseToggle').checked;
+    const doIndent  = document.getElementById('indentToggle').checked;
+    const indent    = getIndent();
+
+    // ── 1. Normalize whitespace (preserve strings)
+    let sql = raw.trim();
+
+    // ── 2. Tokenize: split by whitespace but preserve quoted strings and comments
+    // Simple approach: replace quoted strings with placeholders
+    const stringPlaceholders = [];
+    sql = sql.replace(/'([^'\\]|\\.)*'/g, (m) => {
+      stringPlaceholders.push(m);
+      return `__STR${stringPlaceholders.length - 1}__`;
+    });
+
+    // Inline comments
+    const commentPlaceholders = [];
+    sql = sql.replace(/--[^\n]*/g, (m) => {
+      commentPlaceholders.push(m);
+      return `__CMT${commentPlaceholders.length - 1}__`;
+    });
+
+    // Normalize whitespace
+    sql = sql.replace(/\s+/g, ' ').trim();
+
+    // ── 3. Insert line breaks before main clause keywords
+    const breakBefore = [
+      'SELECT','FROM','WHERE',
+      'LEFT JOIN','RIGHT JOIN','INNER JOIN','OUTER JOIN','FULL JOIN','CROSS JOIN','JOIN',
+      'ON','ORDER BY','GROUP BY','HAVING','LIMIT','OFFSET',
+      'UNION ALL','UNION','INTERSECT','EXCEPT',
+      'INSERT INTO','VALUES','UPDATE','SET','DELETE FROM',
+    ];
+
+    // Sort by length desc
+    const breakSorted = [...breakBefore].sort((a, b) => b.length - a.length);
+
+    breakSorted.forEach(kw => {
+      const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(?<![\\w])${esc}(?![\\w])`, 'gi');
+      sql = sql.replace(re, `\n${kw}`);
+    });
+
+    // ── 4. Split into lines
+    let lines = sql.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+
+    // ── 5. Upper-case keywords
+    if (doUpper) {
+      lines = lines.map(line => {
+        // Upper case known keywords
+        KW_SORTED.forEach(kw => {
+          const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp(`(?<![\\w])${esc}(?![\\w])`, 'gi');
+          line = line.replace(re, kw.toUpperCase());
+        });
+        return line;
+      });
+    }
+
+    // ── 6. Indent sub-clauses
+    if (doIndent) {
+      const topLevel = new Set([
+        'SELECT','FROM','WHERE','JOIN','LEFT','RIGHT','INNER','OUTER','FULL','CROSS',
+        'ON','ORDER','GROUP','HAVING','LIMIT','OFFSET','UNION','INTERSECT','EXCEPT',
+        'INSERT','VALUES','UPDATE','SET','DELETE','WITH','CREATE','ALTER','DROP','EXPLAIN',
+      ]);
+      lines = lines.map((line, i) => {
+        if (i === 0) return line;
+        const firstWord = line.split(/\s+/)[0].toUpperCase();
+        if (topLevel.has(firstWord)) return line;
+        return indent + line;
+      });
+
+      // indent SELECT columns
+      lines = lines.map((line, i) => {
+        const trimmed = line.trimStart();
+        const prevTrimmed = i > 0 ? lines[i-1].trimStart() : '';
+        // already a clause line
+        const firstWord = trimmed.split(/\s+/)[0].toUpperCase();
+        if (topLevel.has(firstWord)) return line;
+        return line;
+      });
+    }
+
+    // ── 7. Comma separation in SELECT / VALUES / SET columns
+    lines = lines.map(line => {
+      const trimmed = line.trimStart();
+      const upper = trimmed.toUpperCase();
+      if (upper.startsWith('SELECT') || upper.startsWith('SET') || upper.startsWith('VALUES')) {
+        return line; // keep as-is for now
+      }
+      return line;
+    });
+
+    let result = lines.join('\n');
+
+    // ── 8. Restore placeholders
+    commentPlaceholders.forEach((c, i) => {
+      result = result.replace(`__CMT${i}__`, c);
+    });
+    stringPlaceholders.forEach((s, i) => {
+      result = result.replace(`__STR${i}__`, s);
+    });
+
+    return result;
+  }
+
+  // ── Syntax highlight ──
+  function highlight(sql) {
+    // Escape HTML first
+    let s = sql
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    // Strings (already safe from XSS)
+    s = s.replace(/'([^']*)'/g, '<span class="token-string">\'$1\'</span>');
+
+    // Comments
+    s = s.replace(/(--[^\n]*)/g, '<span class="token-comment">$1</span>');
+
+    // Numbers
+    s = s.replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="token-number">$1</span>');
+
+    // Keywords
+    KW_SORTED.forEach(kw => {
+      const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(?<![\\w<>/])(${esc})(?![\\w])`, 'gi');
+      s = s.replace(re, (m) => `<span class="token-keyword">${m.toUpperCase()}</span>`);
+    });
+
+    // Operators
+    s = s.replace(/([=&lt;&gt;!]+)/g, '<span class="token-operator">$1</span>');
+
+    // Parens
+    s = s.replace(/([()])/g, '<span class="token-paren">$1</span>');
+
+    return s;
+  }
+
+  // ── Count keywords ──
+  function countKeywords(sql) {
+    let count = 0;
+    KW_SORTED.forEach(kw => {
+      const re = new RegExp(`(?<![\\w])${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`, 'gi');
+      const m = sql.match(re);
+      if (m) count += m.length;
+    });
+    return count;
+  }
+
+  // ── UI handlers ──
+  document.getElementById('formatBtn').addEventListener('click', () => {
+    const raw = document.getElementById('sqlInput').value;
+    if (!raw.trim()) { showToast('SQLを入力してください'); return; }
+
+    const formatted = formatSQL(raw);
+    const hl = highlight(formatted);
+
+    const codeEl = document.getElementById('outputCode');
+    codeEl.innerHTML = hl; // xss-ok: highlight()がL246-249で&/</>をHTML実体化してからspanを挿入（ユーザー入力は全てエスケープ済）
+    document.getElementById('placeholder').classList.add('hidden');
+
+    const lines = formatted.split('\n').length;
+    document.getElementById('lineCount').textContent = `${lines} 行`;
+    document.getElementById('statsBar').classList.remove('hidden');
+    document.getElementById('statsBar').classList.add('flex');
+    document.getElementById('statIn').textContent   = raw.length;
+    document.getElementById('statOut').textContent  = formatted.length;
+    document.getElementById('statLines').textContent = lines;
+    document.getElementById('statKw').textContent   = countKeywords(formatted);
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', () => {
+    const text = document.getElementById('outputCode').textContent;
+    if (!text.trim()) { showToast('フォーマット結果がありません'); return; }
+    navigator.clipboard.writeText(text).then(() => showToast('コピーしました'));
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    document.getElementById('sqlInput').value = '';
+    document.getElementById('outputCode').textContent = '';
+    document.getElementById('placeholder').classList.remove('hidden');
+    document.getElementById('statsBar').classList.add('hidden');
+    document.getElementById('lineCount').textContent = '';
+  });
+
+  document.getElementById('sqlInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      document.getElementById('formatBtn').click();
+    }
+  });
+
+  const SAMPLE_SQL = `select u.id, u.name, u.email, o.order_date, o.total_amount from users u inner join orders o on u.id = o.user_id left join products p on o.product_id = p.id where u.status = 'active' and o.total_amount > 1000 and p.category in ('electronics', 'clothing') group by u.id, u.name, o.order_date having count(o.id) >= 2 order by o.total_amount desc limit 50 offset 0`;
+
+  document.getElementById('sampleBtn').addEventListener('click', () => {
+    document.getElementById('sqlInput').value = SAMPLE_SQL;
+    showToast('サンプルSQLを読み込みました');
+  });
+
+  // ── Toast ──
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
+  }
+
+  // ── Persist last input ──
+  const STORAGE_KEY = 'sqlfmt_v1';
+  window.addEventListener('beforeunload', () => {
+    localStorage.setItem(STORAGE_KEY, document.getElementById('sqlInput').value);
+  });
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) document.getElementById('sqlInput').value = saved;
+</script>
+</body>
+</html>
